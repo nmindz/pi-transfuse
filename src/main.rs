@@ -13,6 +13,7 @@ mod convert;
 mod dedup;
 mod dsh;
 mod facts;
+mod memories;
 mod migrate;
 mod paths;
 mod pi;
@@ -207,6 +208,9 @@ enum Command {
     /// relocating them and removing them where they came from.
     #[command(subcommand)]
     Migrate(migrate::Command),
+    /// Copy or sync OMP's Hindsight memories between two hosts, per project.
+    #[command(subcommand)]
+    Memories(memories::Command),
 }
 
 fn main() -> Result<()> {
@@ -309,6 +313,7 @@ fn main() -> Result<()> {
         Command::Compact(command) => exit_with(compact::run(&units::Ctx::from_env(), command)),
         Command::Vault(command) => exit_with(vault::run(&units::Ctx::from_env(), command)),
         Command::Migrate(command) => exit_with(migrate::run(&units::Ctx::from_env(), command)),
+        Command::Memories(command) => exit_with(memories::run(command)),
     }
 }
 

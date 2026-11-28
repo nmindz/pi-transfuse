@@ -81,6 +81,25 @@ Each session is judged against what Pi already holds (see [Duplicates](#duplicat
 
 Uncheck the projects or sessions you already moved some other way, then `x` asks for confirmation and imports what remains checked. Imported sessions turn `=` and drop out of the selection.
 
+### Migrating Hindsight memories between hosts
+
+`memories` copies the memories OMP keeps in [Hindsight](https://github.com/vectorize-io/hindsight) from one server to another, project by project: `copy` goes one way, `sync` goes both ways so each server ends up with the union of the two. Only the Hindsight backend is supported, with OMP's `hindsight.scoping: per-project-tagged`: one bank (`omp`, or `hindsight.bankId`) holding every project, each memory tagged `project:<basename of the project root, lowercased>`.
+
+```sh
+pi-transfuse memories list [SERVER] [COMMON]
+pi-transfuse memories copy --from SERVER --to SERVER (--project SRC[=DST]... | --all) [--limit N] [--dry-run] [COMMON]
+pi-transfuse memories sync SERVER_A SERVER_B (--project A[=B]... | --all) [--limit N] [--dry-run] [COMMON]
+
+SERVER: local | http(s)://URL | ssh destination
+COMMON: [--bank ID] [--remote-url URL] [--ssh PROGRAM] [--ssh-arg ARG]...
+```
+
+`local` is this host's `hindsight.apiUrl` from `~/.omp/agent/config.yml` (`http://localhost:8888` by default). An ssh destination is reached through an `ssh -N -L` tunnel to the same URL on that host's loopback (`--remote-url` names another), so Hindsight need not listen beyond loopback; keys, agent and `~/.ssh/config` apply as for `migrate`.
+
+`--project` takes a project path or a `project:` tag; `SRC=DST` puts the source project's memories under another project on the destination, e.g. `-p ~/Projects/_myself/app=~/Projects/app`, since only the basename counts. For `sync` the left side belongs to the first server and the right side to the second, and memories coming back are renamed the other way. `--all` copies every document, tagged or not.
+
+What travels is Hindsight documents — the retained text with its chunks and extracted facts — through the server's document transfer export and import: the destination re-embeds the facts and resolves entities without calling its LLM, and consolidates observations itself. Project tags on documents and facts are rewritten on the way. A document the destination already holds, by id or by content hash, is skipped and counted as already there, so reruns copy nothing and `sync` is idempotent; both `sync` plans are made before either copy. Nothing is ever deleted. `--limit N` copies at most `N` documents each way, oldest first, and `--dry-run` prints the plan, one line per document with its memory count and tag rewrite, without exporting anything. The exit status is 1 when a batch failed, 2 on any other error.
+
 ## Commands
 
 ```sh
@@ -98,6 +117,7 @@ pi-transfuse stale [--older-than 30d] [--include|--exclude FIELD=VALUES]... [--f
 pi-transfuse compact list|pack|unpack|offload …
 pi-transfuse vault init|info|list|push|pull|reindex <STORE> …
 pi-transfuse migrate list|pull|push <HOST> …
+pi-transfuse memories list|copy|sync …
 ```
 
 `<id-or-path>` accepts a session-id prefix or a path to a session file; the direction is inferred from the source. Without `--out`, conversions write into the destination harness's real session root, so the result is immediately listed and resumable there. Claude Code sessions always land in Pi, and `--include-duplicates` imports one even when Pi already holds a copy.

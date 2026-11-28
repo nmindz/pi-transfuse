@@ -24,6 +24,8 @@ walkdir = "2"
 flate2 = { version = "=1.1.10", default-features = false, features = ["rust_backend"] }
 tar = { version = "=0.4.46", default-features = false }
 zstd = { version = "0.13", features = ["zstdmt"] }
+ureq = { version = "3", default-features = false, features = ["json"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
