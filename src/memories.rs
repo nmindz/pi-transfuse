@@ -339,6 +339,8 @@ impl Server {
             .into();
         let (label, base, tunnel) = if spec == "local" {
             ("local".to_string(), config.url.clone(), None)
+        } else if names_this_host(spec, common) {
+            (format!("{spec} (local)"), config.url.clone(), None)
         } else if spec.starts_with("http://") || spec.starts_with("https://") {
             (spec.to_string(), spec.to_string(), None)
         } else {
@@ -503,6 +505,59 @@ impl Server {
             }
         }
     }
+}
+
+/// True when an ssh destination is this host: its hostname, short name,
+/// `localhost`, a loopback address, or this host's Tailscale name or address,
+/// as written or as `ssh -G` resolves it. Such a server is reached directly,
+/// since ssh to oneself often has no authorized key.
+fn names_this_host(spec: &str, common: &Common) -> bool {
+    let host = spec.rsplit_once('@').map_or(spec, |(_, h)| h);
+    let mut candidates = vec![host.to_string()];
+    if let Ok(out) = Process::new(&common.ssh).args(&common.ssh_arg).args(["-G", "--", spec]).stderr(Stdio::null()).output() {
+        let text = String::from_utf8_lossy(&out.stdout);
+        candidates.extend(text.lines().filter_map(|l| l.strip_prefix("hostname ")).map(str::to_string));
+    }
+    let names = own_names();
+    candidates.iter().any(|c| is_own_name(c, &names))
+}
+
+/// Names and addresses this host answers to.
+fn own_names() -> Vec<String> {
+    let mut names: Vec<String> = ["localhost", "127.0.0.1", "::1"].map(String::from).to_vec();
+    if let Some(name) = hostname() {
+        let short = name.split('.').next().unwrap_or(&name).to_string();
+        names.push(format!("{short}.local"));
+        names.push(short);
+        names.push(name);
+    }
+    for cli in ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"] {
+        let Ok(out) = Process::new(cli).args(["status", "--self", "--json"]).stderr(Stdio::null()).output() else { continue };
+        let Ok(status) = serde_json::from_slice::<Value>(&out.stdout) else { continue };
+        let me = &status["Self"];
+        names.extend(me["DNSName"].as_str().map(str::to_string));
+        names.extend(me["TailscaleIPs"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
+        break;
+    }
+    names
+}
+
+fn hostname() -> Option<String> {
+    let mut buf = [0u8; 256];
+    // SAFETY: the buffer is valid for its length, and gethostname NUL-terminates within it on success.
+    let rc = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) };
+    if rc != 0 {
+        return None;
+    }
+    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    String::from_utf8(buf[..end].to_vec()).ok().filter(|n| !n.is_empty())
+}
+
+/// Case-insensitive, ignoring a trailing dot and IPv6 brackets.
+fn is_own_name(candidate: &str, names: &[String]) -> bool {
+    let norm = |s: &str| s.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase();
+    let c = norm(candidate);
+    !c.is_empty() && names.iter().any(|n| norm(n) == c)
 }
 
 fn host_port(url: &str) -> Result<(String, u16)> {
@@ -722,6 +777,21 @@ mod tests {
             hindsight_settings(yaml),
             (Some("http://localhost:9999".into()), Some("b".into()), None)
         );
+    }
+
+    #[test]
+    fn recognises_own_names() {
+        let names: Vec<String> = ["localhost", "asbjorn", "asbjorn.risk-pirarucu.ts.net.", "100.107.105.46"].map(String::from).to_vec();
+        assert!(is_own_name("ASBJORN.risk-pirarucu.ts.net", &names));
+        assert!(is_own_name("100.107.105.46", &names));
+        assert!(is_own_name("localhost.", &names));
+        assert!(!is_own_name("cred-jv6lmqwn31.risk-pirarucu.ts.net", &names));
+        assert!(!is_own_name("", &names));
+        assert!(own_names().iter().any(|n| n == "localhost"));
+        let me = hostname().expect("hostname");
+        let common = Common { bank: None, remote_url: None, ssh: PathBuf::from("/nonexistent/ssh"), ssh_arg: Vec::new() };
+        assert!(names_this_host(&format!("someone@{me}"), &common));
+        assert!(!names_this_host("no-such-host.invalid", &common));
     }
 
     #[test]

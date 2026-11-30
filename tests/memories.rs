@@ -277,3 +277,24 @@ fn sync_gives_both_sides_the_union() {
     let again = run(&["sync", &ua, &ub, "-p", "/x/app=/y/web"]);
     assert_eq!(again.matches("0 document(s) to copy").count(), 2, "{again}");
 }
+
+#[test]
+fn this_host_by_name_needs_no_ssh() {
+    let a: Bank = Arc::new(Mutex::new(vec![doc("s1", "project:app", "1")]));
+    let ua = serve(a.clone());
+    let home = std::env::temp_dir().join(format!("pi-transfuse-memories-self-{}", std::process::id()));
+    std::fs::create_dir_all(home.join("agent")).unwrap();
+    std::fs::write(home.join("agent/config.yml"), format!("hindsight:\n  apiUrl: {ua}\n")).unwrap();
+    let host = String::from_utf8(Command::new("hostname").output().unwrap().stdout).unwrap().trim().to_string();
+    for server in ["localhost", host.as_str()] {
+        // ssh that cannot run: a tunnel attempt would fail the command.
+        let out = Command::new(BIN)
+            .args(["memories", "list", server, "--ssh", "/nonexistent/ssh"])
+            .env("OMP_HOME", &home)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{server}: {stdout}{}", String::from_utf8_lossy(&out.stderr));
+        assert!(stdout.contains("(local) bank omp") && stdout.contains("project:app"), "{stdout}");
+    }
+}

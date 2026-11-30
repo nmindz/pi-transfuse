@@ -94,7 +94,7 @@ SERVER: local | http(s)://URL | ssh destination
 COMMON: [--bank ID] [--remote-url URL] [--ssh PROGRAM] [--ssh-arg ARG]...
 ```
 
-`local` is this host's `hindsight.apiUrl` from `~/.omp/agent/config.yml` (`http://localhost:8888` by default). An ssh destination is reached through an `ssh -N -L` tunnel to the same URL on that host's loopback (`--remote-url` names another), so Hindsight need not listen beyond loopback; keys, agent and `~/.ssh/config` apply as for `migrate`.
+`local` is this host's `hindsight.apiUrl` from `~/.omp/agent/config.yml` (`http://localhost:8888` by default). An ssh destination is reached through an `ssh -N -L` tunnel to the same URL on that host's loopback (`--remote-url` names another), so Hindsight need not listen beyond loopback; keys, agent and `~/.ssh/config` apply as for `migrate`. A destination that names this host (its hostname or short name, `localhost`, a loopback address, or its Tailscale name or address, as written or as `ssh -G` resolves it) is treated as `local` and reached without ssh, so one command line works on either machine.
 
 `--project` takes a project path or a `project:` tag; `SRC=DST` puts the source project's memories under another project on the destination, e.g. `-p ~/Projects/_myself/app=~/Projects/app`, since only the basename counts. For `sync` the left side belongs to the first server and the right side to the second, and memories coming back are renamed the other way. `--all` copies every document, tagged or not.
 
